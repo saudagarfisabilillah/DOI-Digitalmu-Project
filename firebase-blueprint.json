@@ -1,0 +1,358 @@
+{
+  "entities": {
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Authoritative admin role record granting Project Lead privileges.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "MemberProfile": {
+      "title": "MemberProfile",
+      "description": "Team-visible member directory profile without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "enum": ["doi-digitalmu"] },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "division": { "type": "string", "enum": ["Engineering", "Design", "Product", "Marketing", "Operations"] },
+        "jobTitle": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "teamId", "displayName", "photoURL", "division", "jobTitle", "role", "status", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated owner-only PII and workspace preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "languagePref": { "type": "string", "enum": ["id", "en"] },
+        "themePref": { "type": "string", "enum": ["dark", "light"] },
+        "pushEnabled": { "type": "boolean" },
+        "notificationPrefs": {
+          "type": "object",
+          "description": "Per-event browser push notification toggles (taskAssignments, deadlineReminders, taskReports, teamEvents, documents, chatMessages)."
+        },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "languagePref", "themePref", "pushEnabled", "lastLoginAt", "updatedAt"]
+    },
+    "ProjectTask": {
+      "title": "ProjectTask",
+      "description": "DOI Digitalmu project task tracked in real time.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "enum": ["doi-digitalmu"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["todo", "in_progress", "review", "completed"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "progress": { "type": "number" },
+        "category": { "type": "string", "enum": ["Engineering", "Design", "Product", "Marketing", "Operations"] },
+        "assigneeUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assigneeName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "creatorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dueDate": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "latestReportSummary": { "type": "string", "maxLength": 400 },
+        "hasBlocker": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "teamId", "title", "description", "status", "priority", "progress", "category", "assigneeUid", "assigneeName", "creatorUid", "dueDate", "latestReportSummary", "hasBlocker", "createdAt", "updatedAt"]
+    },
+    "TaskReport": {
+      "title": "TaskReport",
+      "description": "Real-time task progress report submitted by a team member.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "enum": ["doi-digitalmu"] },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "progressPercent": { "type": "number" },
+        "statusSnapshot": { "type": "string", "enum": ["todo", "in_progress", "review", "completed"] },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 1000 },
+        "blocker": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "taskId", "teamId", "authorUid", "authorName", "progressPercent", "statusSnapshot", "summary", "blocker", "createdAt"]
+    },
+    "TeamEvent": {
+      "title": "TeamEvent",
+      "description": "Shared team event with collaborative RSVP tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "enum": ["doi-digitalmu"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "startAt": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "endAt": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "locationOrUrl": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "category": { "type": "string", "enum": ["sprint", "meeting", "release", "workshop"] },
+        "creatorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rsvps": { "type": "object", "description": "Map of member UID to RSVP status." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "teamId", "title", "description", "startAt", "endAt", "locationOrUrl", "category", "creatorUid", "creatorName", "rsvps", "createdAt", "updatedAt"]
+    },
+    "ProjectDocument": {
+      "title": "ProjectDocument",
+      "description": "Categorized project document or asset synced to cloud storage.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "enum": ["doi-digitalmu"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "enum": ["Design", "Engineering", "SOP", "Assets", "Reports"] },
+        "fileType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "fileSizeBytes": { "type": "number" },
+        "storageMode": { "type": "string", "enum": ["link", "inline"] },
+        "urlOrData": { "type": "string", "minLength": 1, "maxLength": 900000 },
+        "tags": { "type": "array", "description": "Up to 8 category tags." },
+        "uploaderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploaderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "teamId", "title", "description", "category", "fileType", "fileSizeBytes", "storageMode", "urlOrData", "tags", "uploaderUid", "uploaderName", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time message in a DOI Digitalmu team channel.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "enum": ["general", "sprint-updates", "design-assets", "tech-ops"] },
+        "teamId": { "type": "string", "enum": ["doi-digitalmu"] },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderPhoto": { "type": "string", "maxLength": 500 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "attachmentType": { "type": "string", "enum": ["none", "task", "document"] },
+        "attachmentId": { "type": "string", "maxLength": 128 },
+        "attachmentTitle": { "type": "string", "maxLength": 140 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "channelId", "teamId", "senderUid", "senderName", "senderPhoto", "text", "attachmentType", "attachmentId", "attachmentTitle", "createdAt"]
+    },
+    "TeamNotification": {
+      "title": "TeamNotification",
+      "description": "Automated job status and event notification record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "enum": ["doi-digitalmu"] },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "type": { "type": "string", "enum": ["task", "report", "event", "document", "chat", "system"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "targetView": { "type": "string", "enum": ["overview", "tasks", "events", "analytics", "documents", "chat", "integrations", "team"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "readBy": { "type": "array", "description": "List of member UIDs who have read this notification." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "teamId", "recipientUid", "actorUid", "actorName", "type", "title", "body", "targetView", "targetId", "readBy", "createdAt"]
+    },
+    "ApiKeyRecord": {
+      "title": "ApiKeyRecord",
+      "description": "Admin-managed REST API key metadata for third-party integrations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "enum": ["doi-digitalmu"] },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "keyPrefix": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "keyHash": { "type": "string", "minLength": 32, "maxLength": 128 },
+        "scope": { "type": "string", "enum": ["read", "read_write"] },
+        "active": { "type": "boolean" },
+        "creatorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "teamId", "name", "keyPrefix", "keyHash", "scope", "active", "creatorUid", "createdAt", "updatedAt"]
+    },
+    "WebhookConfig": {
+      "title": "WebhookConfig",
+      "description": "Outgoing webhook subscription configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "enum": ["doi-digitalmu"] },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetUrl": { "type": "string", "minLength": 8, "maxLength": 500 },
+        "events": { "type": "array", "description": "Subscribed webhook event names." },
+        "secretPreview": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "signingSecret": { "type": "string", "minLength": 12, "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "creatorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "teamId", "name", "targetUrl", "events", "secretPreview", "signingSecret", "active", "creatorUid", "createdAt", "updatedAt"]
+    },
+    "WebhookDeliveryLog": {
+      "title": "WebhookDeliveryLog",
+      "description": "Audit log entry of an outgoing webhook dispatch attempt.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "enum": ["doi-digitalmu"] },
+        "webhookId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "webhookName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "event": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "targetUrl": { "type": "string", "minLength": 8, "maxLength": 500 },
+        "statusCode": { "type": "number" },
+        "latencyMs": { "type": "number" },
+        "success": { "type": "boolean" },
+        "responseSnippet": { "type": "string", "maxLength": 500 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "teamId", "webhookId", "webhookName", "event", "targetUrl", "statusCode", "latencyMs", "success", "responseSnippet", "actorUid", "createdAt"]
+    },
+    "WorkLog": {
+      "title": "WorkLog",
+      "description": "Recorded daily stand-up transcript and summary linked to specific project tasks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "enum": ["doi-digitalmu"] },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "durationSeconds": { "type": "number" },
+        "transcript": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "overallSummary": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "linkedTaskIds": { "type": "array", "description": "Up to 10 task IDs referenced by this stand-up recording." },
+        "linkedTaskTitles": { "type": "array", "description": "Up to 10 task titles corresponding to linkedTaskIds." },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "teamId", "authorUid", "authorName", "durationSeconds", "transcript", "overallSummary", "linkedTaskIds", "linkedTaskTitles", "createdAt"]
+    },
+    "RoadmapItem": {
+      "title": "RoadmapItem",
+      "description": "Long-term project phase or milestone plotted on the team Gantt roadmap.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "enum": ["doi-digitalmu"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "itemType": { "type": "string", "enum": ["phase", "milestone"] },
+        "division": { "type": "string", "enum": ["Engineering", "Design", "Product", "Marketing", "Operations"] },
+        "startDate": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "progress": { "type": "number" },
+        "status": { "type": "string", "enum": ["planned", "in_progress", "at_risk", "completed"] },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "creatorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "teamId", "title", "description", "itemType", "division", "startDate", "endDate", "progress", "status", "ownerUid", "ownerName", "creatorUid", "createdAt", "updatedAt"]
+    },
+    "MeetingNote": {
+      "title": "MeetingNote",
+      "description": "AI-generated structured meeting notes categorized by Action Items, Decisions Made, and Key Discussions for a team event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "enum": ["doi-digitalmu"] },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "durationSeconds": { "type": "number" },
+        "transcript": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "summaryOverview": { "type": "string", "maxLength": 800 },
+        "actionItems": { "type": "array", "description": "Up to 15 Action Items bullets extracted from the meeting." },
+        "decisionsMade": { "type": "array", "description": "Up to 15 Decisions Made bullets extracted from the meeting." },
+        "keyDiscussions": { "type": "array", "description": "Up to 15 Key Discussions bullets extracted from the meeting." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventId", "teamId", "authorUid", "authorName", "durationSeconds", "transcript", "summaryOverview", "actionItems", "decisionsMade", "keyDiscussions", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Explicit admin registry for DOI Digitalmu Project Leads."
+    },
+    "/members/{userId}": {
+      "schema": { "$ref": "#/entities/MemberProfile" },
+      "description": "Public-to-team member directory profiles without PII."
+    },
+    "/userPrivate/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner-only private user preferences and email PII."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/ProjectTask" },
+      "description": "Project tasks for DOI Digitalmu."
+    },
+    "/tasks/{taskId}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/TaskReport" },
+      "description": "Real-time task progress reports belonging to a parent task."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/TeamEvent" },
+      "description": "Collaborative team events and RSVPs."
+    },
+    "/events/{eventId}/meetingNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/MeetingNote" },
+      "description": "AI-transcribed and structured meeting notes linked to a parent event."
+    },
+    "/documents/{docId}": {
+      "schema": { "$ref": "#/entities/ProjectDocument" },
+      "description": "Project document metadata and cloud-synced attachments."
+    },
+    "/channels/{channelId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Team channel chat messages."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/TeamNotification" },
+      "description": "Automated work status notifications."
+    },
+    "/apiKeys/{keyId}": {
+      "schema": { "$ref": "#/entities/ApiKeyRecord" },
+      "description": "Admin-managed REST API keys."
+    },
+    "/webhooks/{webhookId}": {
+      "schema": { "$ref": "#/entities/WebhookConfig" },
+      "description": "Admin-managed outgoing webhook endpoints."
+    },
+    "/webhookLogs/{logId}": {
+      "schema": { "$ref": "#/entities/WebhookDeliveryLog" },
+      "description": "Outgoing webhook delivery logs."
+    },
+    "/workLogs/{logId}": {
+      "schema": { "$ref": "#/entities/WorkLog" },
+      "description": "Voice stand-up work log transcripts linked to project tasks."
+    },
+    "/roadmapItems/{itemId}": {
+      "schema": { "$ref": "#/entities/RoadmapItem" },
+      "description": "Long-term project phases and milestones for the Overview Gantt roadmap."
+    }
+  }
+}

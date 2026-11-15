@@ -1,0 +1,6 @@
+{
+  "name": "DOI Digitalmu — Member Area",
+  "description": "Portal tim terintegrasi untuk manajemen tugas real-time, analitik performa, event bersama, dokumen terenkripsi, chat tim, dan integrasi API DOI Digitalmu.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

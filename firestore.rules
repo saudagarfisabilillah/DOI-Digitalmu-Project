@@ -1,0 +1,793 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'saudagarfisabilillah@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isActiveMember() {
+      return isVerifiedUser() && (
+        isAdmin() ||
+        (
+          exists(/databases/$(database)/documents/members/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/members/$(request.auth.uid)).data.status == 'active'
+        )
+      );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidAdminRole(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        isValidString(data.email, 3, 160) &&
+        isValidId(data.grantedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMemberProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'teamId', 'displayName', 'photoURL', 'division',
+          'jobTitle', 'role', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'teamId', 'displayName', 'photoURL', 'division',
+          'jobTitle', 'role', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        data.teamId == 'doi-digitalmu' &&
+        isValidString(data.displayName, 2, 80) &&
+        isValidString(data.photoURL, 0, 500) &&
+        data.division in ['Engineering', 'Design', 'Product', 'Marketing', 'Operations'] &&
+        isValidString(data.jobTitle, 2, 80) &&
+        data.role in ['admin', 'member'] &&
+        data.status in ['active', 'suspended'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotificationPrefs(prefs) {
+      return prefs is map &&
+        prefs.keys().hasAll([
+          'taskAssignments', 'deadlineReminders', 'taskReports',
+          'teamEvents', 'documents', 'chatMessages'
+        ]) &&
+        prefs.keys().hasOnly([
+          'taskAssignments', 'deadlineReminders', 'taskReports',
+          'teamEvents', 'documents', 'chatMessages'
+        ]) &&
+        prefs.taskAssignments is bool &&
+        prefs.deadlineReminders is bool &&
+        prefs.taskReports is bool &&
+        prefs.teamEvents is bool &&
+        prefs.documents is bool &&
+        prefs.chatMessages is bool;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'email', 'languagePref', 'themePref',
+          'pushEnabled', 'lastLoginAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'languagePref', 'themePref',
+          'pushEnabled', 'notificationPrefs', 'lastLoginAt', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        isValidString(data.email, 3, 160) &&
+        data.languagePref in ['id', 'en'] &&
+        data.themePref in ['dark', 'light'] &&
+        data.pushEnabled is bool &&
+        (!('notificationPrefs' in data) || isValidNotificationPrefs(data.notificationPrefs)) &&
+        data.lastLoginAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProjectTask(data, taskId) {
+      return data.keys().hasAll([
+          'id', 'teamId', 'title', 'description', 'status', 'priority',
+          'progress', 'category', 'assigneeUid', 'assigneeName', 'creatorUid',
+          'dueDate', 'latestReportSummary', 'hasBlocker', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'teamId', 'title', 'description', 'status', 'priority',
+          'progress', 'category', 'assigneeUid', 'assigneeName', 'creatorUid',
+          'dueDate', 'latestReportSummary', 'hasBlocker', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == taskId &&
+        isValidId(data.id) &&
+        data.teamId == 'doi-digitalmu' &&
+        isValidString(data.title, 2, 140) &&
+        isValidString(data.description, 0, 2000) &&
+        data.status in ['todo', 'in_progress', 'review', 'completed'] &&
+        data.priority in ['low', 'medium', 'high', 'urgent'] &&
+        data.progress is number && data.progress >= 0 && data.progress <= 100 &&
+        data.category in ['Engineering', 'Design', 'Product', 'Marketing', 'Operations'] &&
+        isValidId(data.assigneeUid) &&
+        isValidString(data.assigneeName, 1, 80) &&
+        isValidId(data.creatorUid) &&
+        isValidString(data.dueDate, 10, 20) &&
+        isValidString(data.latestReportSummary, 0, 400) &&
+        data.hasBlocker is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTaskReport(data, taskId, reportId) {
+      return data.keys().hasAll([
+          'id', 'taskId', 'teamId', 'authorUid', 'authorName',
+          'progressPercent', 'statusSnapshot', 'summary', 'blocker', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'taskId', 'teamId', 'authorUid', 'authorName',
+          'progressPercent', 'statusSnapshot', 'summary', 'blocker', 'createdAt'
+        ]) &&
+        data.id == reportId &&
+        data.taskId == taskId &&
+        isValidId(data.id) &&
+        isValidId(data.taskId) &&
+        data.teamId == 'doi-digitalmu' &&
+        isValidId(data.authorUid) &&
+        isValidString(data.authorName, 1, 80) &&
+        data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+        data.statusSnapshot in ['todo', 'in_progress', 'review', 'completed'] &&
+        isValidString(data.summary, 2, 1000) &&
+        isValidString(data.blocker, 0, 500) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTeamEvent(data, eventId) {
+      return data.keys().hasAll([
+          'id', 'teamId', 'title', 'description', 'startAt', 'endAt',
+          'locationOrUrl', 'category', 'creatorUid', 'creatorName',
+          'rsvps', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'teamId', 'title', 'description', 'startAt', 'endAt',
+          'locationOrUrl', 'category', 'creatorUid', 'creatorName',
+          'rsvps', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == eventId &&
+        isValidId(data.id) &&
+        data.teamId == 'doi-digitalmu' &&
+        isValidString(data.title, 2, 140) &&
+        isValidString(data.description, 0, 1500) &&
+        isValidString(data.startAt, 10, 40) &&
+        isValidString(data.endAt, 10, 40) &&
+        isValidString(data.locationOrUrl, 1, 300) &&
+        data.category in ['sprint', 'meeting', 'release', 'workshop'] &&
+        isValidId(data.creatorUid) &&
+        isValidString(data.creatorName, 1, 80) &&
+        data.rsvps is map &&
+        data.rsvps.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDocument(data, docId) {
+      return data.keys().hasAll([
+          'id', 'teamId', 'title', 'description', 'category', 'fileType',
+          'fileSizeBytes', 'storageMode', 'urlOrData', 'tags',
+          'uploaderUid', 'uploaderName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'teamId', 'title', 'description', 'category', 'fileType',
+          'fileSizeBytes', 'storageMode', 'urlOrData', 'tags',
+          'uploaderUid', 'uploaderName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == docId &&
+        isValidId(data.id) &&
+        data.teamId == 'doi-digitalmu' &&
+        isValidString(data.title, 2, 140) &&
+        isValidString(data.description, 0, 1000) &&
+        data.category in ['Design', 'Engineering', 'SOP', 'Assets', 'Reports'] &&
+        isValidString(data.fileType, 1, 80) &&
+        data.fileSizeBytes is number && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 104857600 &&
+        data.storageMode in ['link', 'inline'] &&
+        isValidString(data.urlOrData, 1, 900000) &&
+        data.tags is list &&
+        data.tags.size() <= 8 &&
+        (data.tags.size() == 0 || isValidString(data.tags[0], 1, 32)) &&
+        isValidId(data.uploaderUid) &&
+        isValidString(data.uploaderName, 1, 80) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, channelId, messageId) {
+      return data.keys().hasAll([
+          'id', 'channelId', 'teamId', 'senderUid', 'senderName',
+          'senderPhoto', 'text', 'attachmentType', 'attachmentId',
+          'attachmentTitle', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'channelId', 'teamId', 'senderUid', 'senderName',
+          'senderPhoto', 'text', 'attachmentType', 'attachmentId',
+          'attachmentTitle', 'createdAt'
+        ]) &&
+        data.id == messageId &&
+        data.channelId == channelId &&
+        isValidId(data.id) &&
+        data.channelId in ['general', 'sprint-updates', 'design-assets', 'tech-ops'] &&
+        data.teamId == 'doi-digitalmu' &&
+        isValidId(data.senderUid) &&
+        isValidString(data.senderName, 1, 80) &&
+        isValidString(data.senderPhoto, 0, 500) &&
+        isValidString(data.text, 1, 2000) &&
+        data.attachmentType in ['none', 'task', 'document'] &&
+        isValidString(data.attachmentId, 0, 128) &&
+        isValidString(data.attachmentTitle, 0, 140) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data, notifId) {
+      return data.keys().hasAll([
+          'id', 'teamId', 'recipientUid', 'actorUid', 'actorName',
+          'type', 'title', 'body', 'targetView', 'targetId', 'readBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'teamId', 'recipientUid', 'actorUid', 'actorName',
+          'type', 'title', 'body', 'targetView', 'targetId', 'readBy', 'createdAt'
+        ]) &&
+        data.id == notifId &&
+        isValidId(data.id) &&
+        data.teamId == 'doi-digitalmu' &&
+        isValidString(data.recipientUid, 1, 128) &&
+        isValidId(data.actorUid) &&
+        isValidString(data.actorName, 1, 80) &&
+        data.type in ['task', 'report', 'event', 'document', 'chat', 'system'] &&
+        isValidString(data.title, 1, 160) &&
+        isValidString(data.body, 1, 400) &&
+        data.targetView in ['overview', 'tasks', 'events', 'analytics', 'documents', 'chat', 'integrations', 'team'] &&
+        isValidString(data.targetId, 0, 128) &&
+        data.readBy is list &&
+        data.readBy.size() <= 100 &&
+        (data.readBy.size() == 0 || isValidId(data.readBy[0])) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidApiKey(data, keyId) {
+      return data.keys().hasAll([
+          'id', 'teamId', 'name', 'keyPrefix', 'keyHash',
+          'scope', 'active', 'creatorUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'teamId', 'name', 'keyPrefix', 'keyHash',
+          'scope', 'active', 'creatorUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == keyId &&
+        isValidId(data.id) &&
+        data.teamId == 'doi-digitalmu' &&
+        isValidString(data.name, 2, 80) &&
+        isValidString(data.keyPrefix, 6, 24) &&
+        isValidString(data.keyHash, 32, 128) &&
+        data.scope in ['read', 'read_write'] &&
+        data.active is bool &&
+        isValidId(data.creatorUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWebhook(data, webhookId) {
+      return data.keys().hasAll([
+          'id', 'teamId', 'name', 'targetUrl', 'events',
+          'secretPreview', 'signingSecret', 'active', 'creatorUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'teamId', 'name', 'targetUrl', 'events',
+          'secretPreview', 'signingSecret', 'active', 'creatorUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == webhookId &&
+        isValidId(data.id) &&
+        data.teamId == 'doi-digitalmu' &&
+        isValidString(data.name, 2, 80) &&
+        isValidString(data.targetUrl, 8, 500) &&
+        data.targetUrl.matches('^https?://.*') &&
+        data.events is list &&
+        data.events.size() >= 1 && data.events.size() <= 10 &&
+        isValidString(data.events[0], 2, 64) &&
+        isValidString(data.secretPreview, 4, 24) &&
+        isValidString(data.signingSecret, 12, 128) &&
+        data.active is bool &&
+        isValidId(data.creatorUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWebhookLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'teamId', 'webhookId', 'webhookName', 'event', 'targetUrl',
+          'statusCode', 'latencyMs', 'success', 'responseSnippet', 'actorUid', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'teamId', 'webhookId', 'webhookName', 'event', 'targetUrl',
+          'statusCode', 'latencyMs', 'success', 'responseSnippet', 'actorUid', 'createdAt'
+        ]) &&
+        data.id == logId &&
+        isValidId(data.id) &&
+        data.teamId == 'doi-digitalmu' &&
+        isValidId(data.webhookId) &&
+        isValidString(data.webhookName, 1, 80) &&
+        isValidString(data.event, 2, 64) &&
+        isValidString(data.targetUrl, 8, 500) &&
+        data.statusCode is number && data.statusCode >= 0 && data.statusCode <= 599 &&
+        data.latencyMs is number && data.latencyMs >= 0 && data.latencyMs <= 120000 &&
+        data.success is bool &&
+        isValidString(data.responseSnippet, 0, 500) &&
+        isValidId(data.actorUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWorkLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'teamId', 'authorUid', 'authorName', 'durationSeconds',
+          'transcript', 'overallSummary', 'linkedTaskIds', 'linkedTaskTitles', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'teamId', 'authorUid', 'authorName', 'durationSeconds',
+          'transcript', 'overallSummary', 'linkedTaskIds', 'linkedTaskTitles', 'createdAt'
+        ]) &&
+        data.id == logId &&
+        isValidId(data.id) &&
+        data.teamId == 'doi-digitalmu' &&
+        isValidId(data.authorUid) &&
+        isValidString(data.authorName, 1, 80) &&
+        data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 3600 &&
+        isValidString(data.transcript, 1, 4000) &&
+        isValidString(data.overallSummary, 1, 600) &&
+        data.linkedTaskIds is list &&
+        data.linkedTaskIds.size() >= 1 && data.linkedTaskIds.size() <= 10 &&
+        isValidId(data.linkedTaskIds[0]) &&
+        data.linkedTaskTitles is list &&
+        data.linkedTaskTitles.size() >= 1 && data.linkedTaskTitles.size() <= 10 &&
+        isValidString(data.linkedTaskTitles[0], 1, 140) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRoadmapItem(data, itemId) {
+      return data.keys().hasAll([
+          'id', 'teamId', 'title', 'description', 'itemType', 'division',
+          'startDate', 'endDate', 'progress', 'status', 'ownerUid', 'ownerName',
+          'creatorUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'teamId', 'title', 'description', 'itemType', 'division',
+          'startDate', 'endDate', 'progress', 'status', 'ownerUid', 'ownerName',
+          'creatorUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == itemId &&
+        isValidId(data.id) &&
+        data.teamId == 'doi-digitalmu' &&
+        isValidString(data.title, 2, 140) &&
+        isValidString(data.description, 0, 1000) &&
+        data.itemType in ['phase', 'milestone'] &&
+        data.division in ['Engineering', 'Design', 'Product', 'Marketing', 'Operations'] &&
+        isValidString(data.startDate, 10, 20) &&
+        isValidString(data.endDate, 10, 20) &&
+        data.progress is number && data.progress >= 0 && data.progress <= 100 &&
+        data.status in ['planned', 'in_progress', 'at_risk', 'completed'] &&
+        isValidId(data.ownerUid) &&
+        isValidString(data.ownerName, 1, 80) &&
+        isValidId(data.creatorUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMeetingNote(data, eventId, noteId) {
+      return data.keys().hasAll([
+          'id', 'eventId', 'teamId', 'authorUid', 'authorName',
+          'durationSeconds', 'transcript', 'summaryOverview',
+          'actionItems', 'decisionsMade', 'keyDiscussions', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'eventId', 'teamId', 'authorUid', 'authorName',
+          'durationSeconds', 'transcript', 'summaryOverview',
+          'actionItems', 'decisionsMade', 'keyDiscussions', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == noteId &&
+        data.eventId == eventId &&
+        isValidId(data.id) &&
+        isValidId(data.eventId) &&
+        data.teamId == 'doi-digitalmu' &&
+        isValidId(data.authorUid) &&
+        isValidString(data.authorName, 1, 80) &&
+        data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 7200 &&
+        isValidString(data.transcript, 1, 8000) &&
+        isValidString(data.summaryOverview, 0, 800) &&
+        data.actionItems is list &&
+        data.actionItems.size() <= 15 &&
+        (data.actionItems.size() == 0 || isValidString(data.actionItems[0], 1, 400)) &&
+        data.decisionsMade is list &&
+        data.decisionsMade.size() <= 15 &&
+        (data.decisionsMade.size() == 0 || isValidString(data.decisionsMade[0], 1, 400)) &&
+        data.keyDiscussions is list &&
+        data.keyDiscussions.size() <= 15 &&
+        (data.keyDiscussions.size() == 0 || isValidString(data.keyDiscussions[0], 1, 400)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+
+    // Admins Registry
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser() && (request.auth.uid == userId || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(userId) &&
+        isValidAdminRole(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        (isAdmin() || (isBootstrappedAdmin() && userId == request.auth.uid && incoming().grantedBy == request.auth.uid));
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // Team Member Profiles (No PII)
+    match /members/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser();
+      allow list: if isVerifiedUser() && existing().teamId == 'doi-digitalmu';
+      allow create: if isValidId(userId) &&
+        isVerifiedUser() &&
+        request.auth.uid == userId &&
+        isValidMemberProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().status == 'active' &&
+        (isAdmin() || incoming().role == 'member');
+      allow update: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isValidMemberProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().teamId == existing().teamId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'division', 'jobTitle', 'role', 'status', 'updatedAt'])) ||
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'division', 'jobTitle', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // Isolated Private PII & Preferences
+    match /userPrivate/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser() && (request.auth.uid == userId || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+        isVerifiedUser() &&
+        request.auth.uid == userId &&
+        isValidUserPrivate(incoming(), userId) &&
+        incoming().email == request.auth.token.email &&
+        incoming().lastLoginAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isVerifiedUser() &&
+        request.auth.uid == userId &&
+        isValidUserPrivate(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['languagePref', 'themePref', 'pushEnabled', 'notificationPrefs', 'lastLoginAt', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Project Tasks
+    match /tasks/{taskId} {
+      allow get: if isValidId(taskId) && isActiveMember();
+      allow list: if isVerifiedUser() && existing().teamId == 'doi-digitalmu';
+      allow create: if isValidId(taskId) &&
+        isActiveMember() &&
+        isValidProjectTask(incoming(), taskId) &&
+        incoming().creatorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(taskId) &&
+        isActiveMember() &&
+        isValidProjectTask(incoming(), taskId) &&
+        incoming().id == existing().id &&
+        incoming().teamId == existing().teamId &&
+        incoming().creatorUid == existing().creatorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().status != 'completed' || isAdmin()) &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'status', 'priority', 'progress', 'category',
+            'assigneeUid', 'assigneeName', 'dueDate', 'latestReportSummary', 'hasBlocker', 'updatedAt'
+          ])) ||
+          (existing().creatorUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'status', 'priority', 'progress', 'category',
+            'assigneeUid', 'assigneeName', 'dueDate', 'latestReportSummary', 'hasBlocker', 'updatedAt'
+          ])) ||
+          (existing().assigneeUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'progress', 'latestReportSummary', 'hasBlocker', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(taskId) && isActiveMember() && (isAdmin() || existing().creatorUid == request.auth.uid);
+
+      // Real-Time Task Progress Reports Subcollection (Master Gate)
+      match /reports/{reportId} {
+        allow get: if isValidId(taskId) && isValidId(reportId) && isActiveMember() &&
+          exists(/databases/$(database)/documents/tasks/$(taskId));
+        allow list: if isVerifiedUser() && existing().taskId == taskId;
+        allow create: if isValidId(taskId) && isValidId(reportId) &&
+          isActiveMember() &&
+          exists(/databases/$(database)/documents/tasks/$(taskId)) &&
+          isValidTaskReport(incoming(), taskId, reportId) &&
+          incoming().authorUid == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(taskId) && isValidId(reportId) && isAdmin();
+      }
+    }
+
+    // Shared Team Events
+    match /events/{eventId} {
+      allow get: if isValidId(eventId) && isActiveMember();
+      allow list: if isVerifiedUser() && existing().teamId == 'doi-digitalmu';
+      allow create: if isValidId(eventId) &&
+        isActiveMember() &&
+        isValidTeamEvent(incoming(), eventId) &&
+        incoming().creatorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(eventId) &&
+        isActiveMember() &&
+        isValidTeamEvent(incoming(), eventId) &&
+        incoming().id == existing().id &&
+        incoming().teamId == existing().teamId &&
+        incoming().creatorUid == existing().creatorUid &&
+        incoming().creatorName == existing().creatorName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'startAt', 'endAt', 'locationOrUrl', 'category', 'rsvps', 'updatedAt'
+          ])) ||
+          (existing().creatorUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'startAt', 'endAt', 'locationOrUrl', 'category', 'rsvps', 'updatedAt'
+          ])) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['rsvps', 'updatedAt']) &&
+            incoming().rsvps.diff(existing().rsvps).affectedKeys().hasOnly([request.auth.uid]) &&
+            incoming().rsvps[request.auth.uid] in ['going', 'tentative', 'declined']
+          )
+        );
+      allow delete: if isValidId(eventId) && isActiveMember() && (isAdmin() || existing().creatorUid == request.auth.uid);
+
+      // AI Meeting Notes Subcollection (Master Gate)
+      match /meetingNotes/{noteId} {
+        allow get: if isValidId(eventId) && isValidId(noteId) && isActiveMember() &&
+          exists(/databases/$(database)/documents/events/$(eventId));
+        allow list: if isVerifiedUser() && existing().eventId == eventId;
+        allow create: if isValidId(eventId) && isValidId(noteId) &&
+          isActiveMember() &&
+          exists(/databases/$(database)/documents/events/$(eventId)) &&
+          isValidMeetingNote(incoming(), eventId, noteId) &&
+          incoming().authorUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(eventId) && isValidId(noteId) &&
+          isActiveMember() &&
+          exists(/databases/$(database)/documents/events/$(eventId)) &&
+          isValidMeetingNote(incoming(), eventId, noteId) &&
+          incoming().id == existing().id &&
+          incoming().eventId == existing().eventId &&
+          incoming().teamId == existing().teamId &&
+          incoming().authorUid == existing().authorUid &&
+          incoming().authorName == existing().authorName &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || existing().authorUid == request.auth.uid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'transcript', 'summaryOverview', 'actionItems', 'decisionsMade', 'keyDiscussions', 'updatedAt'
+          ]);
+        allow delete: if isValidId(eventId) && isValidId(noteId) &&
+          isActiveMember() && (isAdmin() || existing().authorUid == request.auth.uid);
+      }
+    }
+
+    // Project Document Management
+    match /documents/{docId} {
+      allow get: if isValidId(docId) && isActiveMember();
+      allow list: if isVerifiedUser() && existing().teamId == 'doi-digitalmu';
+      allow create: if isValidId(docId) &&
+        isActiveMember() &&
+        isValidDocument(incoming(), docId) &&
+        incoming().uploaderUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(docId) &&
+        isActiveMember() &&
+        isValidDocument(incoming(), docId) &&
+        incoming().id == existing().id &&
+        incoming().teamId == existing().teamId &&
+        incoming().uploaderUid == existing().uploaderUid &&
+        incoming().uploaderName == existing().uploaderName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || existing().uploaderUid == request.auth.uid) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'category', 'fileType', 'fileSizeBytes', 'storageMode', 'urlOrData', 'tags', 'updatedAt'
+        ]);
+      allow delete: if isValidId(docId) && isActiveMember() && (isAdmin() || existing().uploaderUid == request.auth.uid);
+    }
+
+    // Integrated Real-Time Team Chat
+    match /channels/{channelId}/messages/{messageId} {
+      allow get: if isValidId(channelId) && isValidId(messageId) && isActiveMember();
+      allow list: if isVerifiedUser() && existing().channelId == channelId;
+      allow create: if isValidId(channelId) && isValidId(messageId) &&
+        isActiveMember() &&
+        isValidChatMessage(incoming(), channelId, messageId) &&
+        incoming().senderUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(channelId) && isValidId(messageId) && isActiveMember() && (isAdmin() || existing().senderUid == request.auth.uid);
+    }
+
+    // Automated Notifications
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && isActiveMember() && (existing().recipientUid == 'all' || existing().recipientUid == request.auth.uid);
+      allow list: if isVerifiedUser() && (existing().recipientUid == 'all' || existing().recipientUid == request.auth.uid);
+      allow create: if isValidId(notifId) &&
+        isActiveMember() &&
+        isValidNotification(incoming(), notifId) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(notifId) &&
+        isActiveMember() &&
+        (existing().recipientUid == 'all' || existing().recipientUid == request.auth.uid) &&
+        isValidNotification(incoming(), notifId) &&
+        incoming().id == existing().id &&
+        incoming().teamId == existing().teamId &&
+        incoming().actorUid == existing().actorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['readBy']);
+      allow delete: if isValidId(notifId) && isAdmin();
+    }
+
+    // Admin-Only API Keys
+    match /apiKeys/{keyId} {
+      allow get: if isValidId(keyId) && isAdmin();
+      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && existing().teamId == 'doi-digitalmu' && existing().creatorUid == request.auth.uid);
+      allow create: if isValidId(keyId) &&
+        isAdmin() &&
+        isValidApiKey(incoming(), keyId) &&
+        incoming().creatorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(keyId) &&
+        isAdmin() &&
+        isValidApiKey(incoming(), keyId) &&
+        incoming().id == existing().id &&
+        incoming().teamId == existing().teamId &&
+        incoming().creatorUid == existing().creatorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'scope', 'active', 'updatedAt']);
+      allow delete: if isValidId(keyId) && isAdmin();
+    }
+
+    // Admin-Only Outgoing Webhooks
+    match /webhooks/{webhookId} {
+      allow get: if isValidId(webhookId) && isAdmin();
+      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && existing().teamId == 'doi-digitalmu' && existing().creatorUid == request.auth.uid);
+      allow create: if isValidId(webhookId) &&
+        isAdmin() &&
+        isValidWebhook(incoming(), webhookId) &&
+        incoming().creatorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(webhookId) &&
+        isAdmin() &&
+        isValidWebhook(incoming(), webhookId) &&
+        incoming().id == existing().id &&
+        incoming().teamId == existing().teamId &&
+        incoming().creatorUid == existing().creatorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'targetUrl', 'events', 'active', 'updatedAt']);
+      allow delete: if isValidId(webhookId) && isAdmin();
+    }
+
+    // Admin-Only Webhook Delivery Logs
+    match /webhookLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && existing().teamId == 'doi-digitalmu' && existing().actorUid == request.auth.uid);
+      allow create: if isValidId(logId) &&
+        isActiveMember() &&
+        isValidWebhookLog(incoming(), logId) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    // Automated Voice Stand-Up Work Logs
+    match /workLogs/{logId} {
+      allow get: if isValidId(logId) && isActiveMember();
+      allow list: if isVerifiedUser() && existing().teamId == 'doi-digitalmu';
+      allow create: if isValidId(logId) &&
+        isActiveMember() &&
+        isValidWorkLog(incoming(), logId) &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isActiveMember() && (isAdmin() || existing().authorUid == request.auth.uid);
+    }
+
+    // Long-Term Project Roadmap Phases & Milestones
+    match /roadmapItems/{itemId} {
+      allow get: if isValidId(itemId) && isActiveMember();
+      allow list: if isVerifiedUser() && existing().teamId == 'doi-digitalmu';
+      allow create: if isValidId(itemId) &&
+        isActiveMember() &&
+        isValidRoadmapItem(incoming(), itemId) &&
+        incoming().creatorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(itemId) &&
+        isActiveMember() &&
+        isValidRoadmapItem(incoming(), itemId) &&
+        incoming().id == existing().id &&
+        incoming().teamId == existing().teamId &&
+        incoming().creatorUid == existing().creatorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'itemType', 'division', 'startDate', 'endDate',
+            'progress', 'status', 'ownerUid', 'ownerName', 'updatedAt'
+          ])) ||
+          (existing().creatorUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'itemType', 'division', 'startDate', 'endDate',
+            'progress', 'status', 'ownerUid', 'ownerName', 'updatedAt'
+          ])) ||
+          (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'progress', 'status', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(itemId) && isActiveMember() && (isAdmin() || existing().creatorUid == request.auth.uid);
+    }
+  }
+}
