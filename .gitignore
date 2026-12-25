@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Firebase applet config holds an API key; use VITE_FIREBASE_* env vars instead
+firebase-applet-config.json
